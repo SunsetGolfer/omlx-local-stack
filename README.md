@@ -37,6 +37,7 @@ Ports      oMLX :8000  ·  FreeLLMAPI :31415
 - **[docs/PERFORMANCE.md](docs/PERFORMANCE.md)** — measured numbers, memory accounting, what to tune
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — how the pieces talk, port map, API surface
 - **[docs/PAPERLESS.md](docs/PAPERLESS.md)** — wiring paperless-ngx AI features to oMLX
+- **[docs/LOBECHAT.md](docs/LOBECHAT.md)** — wiring the LobeChat container to oMLX
 
 ## Connecting clients
 
@@ -44,6 +45,7 @@ Ports      oMLX :8000  ·  FreeLLMAPI :31415
 |---|---|
 | pi / OpenAI SDK | `baseUrl: http://127.0.0.1:8000/v1` |
 | **paperless-ngx** | [docs/PAPERLESS.md](docs/PAPERLESS.md) — needs `openai-like` backend + tool calling |
+| **LobeChat** | [docs/LOBECHAT.md](docs/LOBECHAT.md) — docker, `OPENAI_PROXY_URL` + `OPENAI_MODEL_LIST` |
 | FreeLLMAPI | separate service on `:31415`, same schema |
 
 Verified against this instance: `tool_choice: "required"` and strict

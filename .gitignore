@@ -11,3 +11,6 @@ configs/local/
 # macOS
 .DS_Store
 ._*
+
+# local inspection dumps
+.lobe-chat-inspect.json
