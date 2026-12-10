@@ -299,3 +299,60 @@ curl -s http://127.0.0.1:31415/v1/models \
 
 The key lives in `~/.pi/agent/models.json` under
 `providers.freellmapi.apiKey`.
+
+---
+
+## "I can no longer access my local model" after switching to oMLX
+
+The model server was fine. **Hermes** (`~/.hermes/config.yaml`) still pointed at
+Ollama's dead port:
+
+```yaml
+model:
+  api_key: ollama
+  base_url: http://localhost:11434/v1
+  default: hf.co/google/gemma-4-12B-it-qat-q4_0-gguf:Q4_0
+```
+
+Every client that was moved to oMLX works, but anything still addressing
+`:11434` gets connection-refused — and a UI often renders that as
+"model not available" rather than a connection error.
+
+Fix:
+
+```yaml
+model:
+  api_key: sk-omlx-…
+  base_url: http://127.0.0.1:8000/v1
+  default: Qwen4-35B-A3B-oQ4e-mtp
+  provider: custom
+providers:
+  omlx:
+    api: http://127.0.0.1:8000/v1
+    default_model: Qwen4-35B-A3B-oQ4e-mtp
+    api_key: sk-omlx-…
+    models: [Qwen4-35B-A3B-oQ4e-mtp]
+```
+
+Then restart the **supervised** gateway — do not run it in a shell:
+
+```bash
+~/.hermes/hermes-agent/venv/bin/python -m hermes_cli.main gateway restart
+```
+
+`gateway run --replace` from a shell refuses (and explains why): it leaves an
+orphan dispatcher that escapes the launchd service and writes to the same kanban
+DB concurrently, risking corruption.
+
+Config is validated with PyYAML from the Hermes venv, since the system python3
+has no `yaml` module:
+
+```bash
+~/.hermes/hermes-agent/venv/bin/python -c "import yaml;print(yaml.safe_load(open('$HOME/.hermes/config.yaml'))['model'])"
+```
+
+### Also true: reasoning eats small `max_tokens`
+
+With `max_tokens: 20` the model returned `finish_reason: "length"` and **no**
+`content` — all 20 tokens went to `reasoning_content`. This looks like a broken
+endpoint but is just the thinking budget. Give it ≥120 for short checks.
