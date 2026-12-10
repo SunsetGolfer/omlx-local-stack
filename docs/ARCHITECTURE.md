@@ -99,3 +99,70 @@ do not do that with verification disabled.
 Removed from `~/.pi/agent/models.json`. Its endpoint (`:11434`) and API dialect
 (`/api/tags`, `/api/chat`) are gone. Hollama.app may still try to respawn
 `ollama serve`; see TROUBLESHOOTING.md.
+
+## LAN access — what is reachable from another machine
+
+Three services, three different bind configs. Only two were LAN-ready.
+
+| Service | Port | Binds | LAN reachable | Requires auth |
+|---|---|---|---|---|
+| oMLX | 8000 | `0.0.0.0` (`--host 0.0.0.0`) | yes | **yes**, API key |
+| FreeLLMAPI | 31415 | `127.0.0.1` by default, `0.0.0.0` with `lanAccess` | after enabling | yes, bearer key |
+| LobeChat (docker) | 3210 | `0.0.0.0` via `-p 3210:3210` | yes | no |
+
+### FreeLLMAPI: the `lanAccess` flag
+
+The app hard-binds loopback unless a menu toggle is set. Config lives at
+`~/Library/Application Support/FreeLLMAPI/config.json`:
+
+```json
+{ "port": 31415, "lanAccess": true }
+```
+
+Or toggle it from the menu bar icon: **"Allow LAN access (0.0.0.0)"** — it writes
+the flag and relaunches itself. Verify:
+
+```bash
+lsof -nP -i :31415 | grep LISTEN     # want *:31415, not 127.0.0.1:31415
+```
+
+### oMLX: LAN always implies an API key
+
+`skip_api_key_verification: true` + non-loopback bind is **refused outright**:
+
+```
+Configuration error: API key verification cannot be skipped when binding to a
+non-loopback host (0.0.0.0).
+```
+
+There is no way to have an unauthenticated LAN endpoint. So every remote client
+must send `Authorization: Bearer <auth.api_key>`:
+
+```bash
+curl -H "Authorization: Bearer sk-omlx-…" http://<host>:8000/v1/models
+```
+
+If you genuinely need keyless remote access, keep oMLX on loopback and put a
+header-injecting reverse proxy in front of it:
+
+```nginx
+# clients call :8001 with no key; nginx adds it
+location / {
+  proxy_pass http://127.0.0.1:8000;
+  proxy_set_header Authorization "Bearer sk-omlx-…";
+}
+```
+
+Same trick works for FreeLLMAPI if you'd rather not distribute its key.
+
+### Symptom → cause
+
+"Works on localhost, model missing from another machine" is almost always one of:
+
+1. Service bound to `127.0.0.1` (FreeLLMAPI default) → nothing listening on the
+   LAN interface. `lsof -nP -i :PORT` shows `127.0.0.1:PORT` instead of `*:PORT`.
+2. Client configured with `localhost` in its base URL → points at itself.
+3. Missing/incorrect `Authorization` header → 401, which many UIs render as
+   "no models available" rather than an auth error.
+4. `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` / firewall — rarer; this machine's
+   macOS firewall is off, so not the cause here.
