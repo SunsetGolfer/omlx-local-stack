@@ -1,0 +1,13 @@
+# secrets — never commit real keys
+configs/local/
+*.local.json
+.env
+.env.*
+
+# logs and state
+*.log
+/tmp/
+
+# macOS
+.DS_Store
+._*
