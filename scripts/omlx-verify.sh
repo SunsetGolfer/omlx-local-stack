@@ -2,7 +2,7 @@
 # Health-check the local inference stack and run a real smoke test.
 set -uo pipefail
 
-OMLX="${OMLX_URL:-http://127.0.0.1:8000}"
+OMLX="${OMLX_URL:-http://127.0.0.1:8000}"   # keyless relay front door
 FREE="${FREELLM_URL:-http://127.0.0.1:31415}"
 MODEL="${OMLX_MODEL:-Qwen4-35B-A3B-oQ4e-mtp}"
 # Auth key: required when oMLX is bound to a non-loopback host.

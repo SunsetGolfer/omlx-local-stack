@@ -1,37 +1,25 @@
 #!/bin/bash
-# Stop oMLX COMPLETELY.
-#
-# `omlx-cli stop` prints "oMLX stopped" while omlx-server / the python3 process
-# keeps holding the port. This kills everything and verifies the port is free.
+# Stop the whole stack: launchd agents first, then any stragglers.
 set -uo pipefail
-
 CLI="${OMLX_CLI:-/Applications/oMLX.app/Contents/MacOS/omlx-cli}"
-PORT="${OMLX_PORT:-8000}"
 
-port_busy() { lsof -i ":$PORT" -sTCP:LISTEN >/dev/null 2>&1; }
-
-"$CLI" stop >/dev/null 2>&1 || true
-
-for _ in $(seq 1 5); do
-  port_busy || break
-  sleep 1
+for label in ai.omlx.relay ai.omlx.server; do
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  [ -f "$plist" ] && launchctl unload "$plist" 2>/dev/null && echo "unloaded $label"
 done
 
-if port_busy; then
-  echo "port $PORT still held after CLI stop — forcing" >&2
-  pkill -9 -f 'omlx-server' 2>/dev/null || true
-  pkill -9 -f 'omlx-cli'    2>/dev/null || true
-  pkill -9 -f 'oMLX.app'    2>/dev/null || true
-  # last resort: whatever still owns the socket
-  pids=$(lsof -ti ":$PORT" -sTCP:LISTEN 2>/dev/null)
-  [ -n "$pids" ] && kill -9 $pids 2>/dev/null
-  sleep 2
-fi
+"$CLI" stop >/dev/null 2>&1 || true
+pkill -f omlx-relay.py 2>/dev/null || true
+pkill -9 -f 'omlx-server' 2>/dev/null || true
+pkill -9 -f 'oMLX.app' 2>/dev/null || true
+sleep 2
 
-if port_busy; then
-  echo "ERROR: port $PORT is STILL in use:" >&2
-  lsof -i ":$PORT" -sTCP:LISTEN >&2
-  exit 1
-fi
-
-echo "oMLX stopped, port $PORT free"
+rc=0
+for p in 8000 8001; do
+  if lsof -i ":$p" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "port $p STILL in use:" >&2; lsof -i ":$p" -sTCP:LISTEN >&2; rc=1
+  else
+    echo "port $p free"
+  fi
+done
+exit $rc

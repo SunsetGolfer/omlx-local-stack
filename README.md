@@ -14,7 +14,7 @@ Model      Qwen4-35B-A3B-oQ4e-mtp   (35B total / 3B active MoE, VLM)
 On-disk    34.44 GB (7 × safetensors)
 Loaded     ≈ 6.8 GB resident  (MoE expert SSD offload)
 Speed      ~7 tok/s generation, ~4.3 tok/s prefill
-Ports      oMLX :8000  ·  FreeLLMAPI :31415
+Ports      relay :8000 (keyless) -> oMLX 127.0.0.1:8001 · FreeLLMAPI :31415
 ```
 
 ---

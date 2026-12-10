@@ -166,3 +166,76 @@ Same trick works for FreeLLMAPI if you'd rather not distribute its key.
    "no models available" rather than an auth error.
 4. `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` / firewall — rarer; this machine's
    macOS firewall is off, so not the cause here.
+
+## Topology change: keyless relay on :8000
+
+oMLX refuses to disable API-key verification on a non-loopback bind, so any
+client that cannot send an `Authorization` header — a browser doing LobeChat's
+client-side fetch, a web UI, a script — got 401 and reported "model not
+available". Browsers cannot be given a key without editing their localStorage.
+
+So the stack now has three layers instead of two:
+
+```
+client (any machine, no key)
+        │
+        ▼
+  0.0.0.0:8000   omlx-relay.py   ← injects Authorization, drops keep-alive
+        │
+        ▼
+127.0.0.1:8001   oMLX           ← loopback only, key verification OFF
+        │
+        ▼
+  Qwen4-35B-A3B-oQ4e-mtp
+```
+
+| Layer | Port | Auth | Notes |
+|---|---|---|---|
+| relay | `0.0.0.0:8000` | none (injects key upstream) | launchd `ai.omlx.relay` |
+| oMLX | `127.0.0.1:8001` | verification off (loopback only) | launchd `ai.omlx.server` |
+| admin UI | `127.0.0.1:8001/admin` | — | moved off 8000 |
+
+**Every existing client keeps its URL.** Nothing needs reconfiguring: LobeChat's
+`OPENAI_PROXY_URL`, Hermes, pi and paperless all still point at
+`http://<host>:8000/v1` and now work with or without a key.
+
+### Why not just allow unauthenticated inference?
+
+`allow_unauthenticated_inference: true` exists, but the bind-time check is
+independent:
+
+```
+Configuration error: API key verification cannot be skipped when binding to a
+non-loopback host (0.0.0.0).
+```
+
+Loopback-only is the only way to run without keys — hence the relay, which is
+the component that actually holds the key.
+
+### Trade-off
+
+Anything that can reach `:8000` on your network can use the model, because the
+relay is the only gate and it has none. If that's unwanted:
+
+- `RELAY_BIND=127.0.0.1` → local-only keyless, LAN needs the key against `:8001`
+  (but `:8001` is loopback, so expose oMLX directly instead and re-enable auth)
+- or delete the relay and go back to `0.0.0.0:8000` + `skip_api_key_verification: false`
+
+The relay is ~120 lines of asyncio in `scripts/omlx-relay.py`; it reads the key
+from `~/.omlx/settings.json`, so no secret is stored in the plist.
+
+### Health
+
+```bash
+curl -s http://127.0.0.1:8000/v1/models        # via relay, no key
+curl -s http://127.0.0.1:8001/v1/models        # direct, loopback, no key
+launchctl list | grep omlx                     # both agents
+```
+
+### Restart / stop
+
+```bash
+launchctl kickstart -k gui/$UID/ai.omlx.server
+launchctl kickstart -k gui/$UID/ai.omlx.relay
+./scripts/omlx-down.sh                          # unloads both, verifies ports free
+```
