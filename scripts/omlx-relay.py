@@ -80,6 +80,12 @@ async def handle(creader, cwriter):
 
     lines = head.split(b"\r\n")
     request_line = lines[0]
+    peer = cwriter.get_extra_info("peername")
+    peer = f"{peer[0]}:{peer[1]}" if peer else "?"
+    try:
+        log(f"{peer} {request_line.decode('latin-1')}")
+    except Exception:
+        pass
     headers = []
     has_auth = False
     content_length = 0
