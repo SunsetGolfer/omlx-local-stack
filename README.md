@@ -36,6 +36,19 @@ Ports      oMLX :8000  ·  FreeLLMAPI :31415
 - **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)** — every error hit, verbatim, with the fix
 - **[docs/PERFORMANCE.md](docs/PERFORMANCE.md)** — measured numbers, memory accounting, what to tune
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — how the pieces talk, port map, API surface
+- **[docs/PAPERLESS.md](docs/PAPERLESS.md)** — wiring paperless-ngx AI features to oMLX
+
+## Connecting clients
+
+| Client | How |
+|---|---|
+| pi / OpenAI SDK | `baseUrl: http://127.0.0.1:8000/v1` |
+| **paperless-ngx** | [docs/PAPERLESS.md](docs/PAPERLESS.md) — needs `openai-like` backend + tool calling |
+| FreeLLMAPI | separate service on `:31415`, same schema |
+
+Verified against this instance: `tool_choice: "required"` and strict
+`json_schema` response format both work, so paperless's AI classifier
+(which *requires* tool calls on the `openai-like` path) is compatible.
 
 ## Scripts
 

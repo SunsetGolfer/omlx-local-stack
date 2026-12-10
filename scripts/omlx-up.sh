@@ -11,12 +11,26 @@ MODELS="${OMLX_MODELS:-$HOME/.ollama/models/mlx-community}"
 HOST="${OMLX_HOST:-127.0.0.1}"
 PORT="${OMLX_PORT:-8000}"
 LOG="${OMLX_LOG:-/tmp/omlx.log}"
+# Auth key — required when bound to a non-loopback host.
+KEY="${OMLX_API_KEY:-$(python3 -c "import json;print(json.load(open('$HOME/.omlx/settings.json'))['auth']['api_key'])" 2>/dev/null)}"
 
 port_busy() { lsof -i ":$PORT" -sTCP:LISTEN >/dev/null 2>&1; }
 
+# Probe host: for a wildcard bind, loopback is the right probe target.
+probe() { [ "$HOST" = "0.0.0.0" ] && echo 127.0.0.1 || echo "$HOST"; }
+
+api() {
+  if [ -n "$KEY" ]; then
+    curl -s -H "Authorization: Bearer $KEY" "$@"
+  else
+    curl -s "$@"
+  fi
+}
+
 wait_ready() {
   for _ in $(seq 1 60); do
-    if curl -sf "http://$HOST:$PORT/v1/models" >/dev/null 2>&1; then return 0; fi
+    code=$(api -o /dev/null -w '%{http_code}' "http://$(probe):$PORT/v1/models" 2>/dev/null)
+    [ "$code" = "200" ] && return 0
     sleep 1
   done
   return 1
@@ -27,7 +41,7 @@ if port_busy; then
   # don't debug a stale process by mistake.
   echo "port $PORT already in use — reusing the running server (NOT restarting)." >&2
   if wait_ready; then
-    echo "up: $(curl -s "http://$HOST:$PORT/v1/models" \
+    echo "up: $(api "http://$(probe):$PORT/v1/models" \
       | python3 -c 'import json,sys;print(", ".join(m["id"] for m in json.load(sys.stdin)["data"]))')"
     echo "warning: config changes require ./scripts/omlx-down.sh first" >&2
     exit 0
@@ -46,7 +60,7 @@ nohup "$CLI" serve \
   >"$LOG" 2>&1 &
 
 if wait_ready; then
-  echo "up: $(curl -s "http://$HOST:$PORT/v1/models" \
+  echo "up: $(api "http://$(probe):$PORT/v1/models" \
     | python3 -c 'import json,sys;print(", ".join(m["id"] for m in json.load(sys.stdin)["data"]))')"
 else
   echo "failed to become ready; tail of $LOG:" >&2

@@ -5,6 +5,8 @@ set -uo pipefail
 OMLX="${OMLX_URL:-http://127.0.0.1:8000}"
 FREE="${FREELLM_URL:-http://127.0.0.1:31415}"
 MODEL="${OMLX_MODEL:-Qwen4-35B-A3B-oQ4e-mtp}"
+# Auth key: required when oMLX is bound to a non-loopback host.
+KEY="${OMLX_API_KEY:-$(python3 -c "import json;print(json.load(open('$HOME/.omlx/settings.json'))['auth']['api_key'])" 2>/dev/null)}"
 rc=0
 
 check() { # name url [auth]
@@ -23,7 +25,7 @@ check() { # name url [auth]
 }
 
 echo "endpoints:"
-check oMLX "$OMLX/v1/models"
+check oMLX "$OMLX/v1/models" "$KEY"
 if [ -n "${FREELLM_KEY:-}" ]; then
   check FreeLLMAPI "$FREE/v1/models" "$FREELLM_KEY"
 else
@@ -32,7 +34,7 @@ fi
 
 echo
 echo "models:"
-curl -s -m 10 "$OMLX/v1/models" \
+curl -s -m 10 -H "Authorization: Bearer $KEY" "$OMLX/v1/models" \
   | python3 -c 'import json,sys
 d=json.load(sys.stdin).get("data",[])
 [print("  %-32s %s ctx=%s" % (m["id"], m.get("model_type","-"), m.get("max_model_len","-"))) for m in d]' \
@@ -42,6 +44,7 @@ echo
 echo "smoke test ($MODEL):"
 body=$(curl -s -m 900 "$OMLX/v1/chat/completions" \
   -H 'Content-Type: application/json' \
+  ${KEY:+-H "Authorization: Bearer $KEY"} \
   -d "{\"model\":\"$MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with exactly: READY\"}],\"max_tokens\":32}")
 
 echo "$body" | python3 -c '
