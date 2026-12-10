@@ -1,101 +1,142 @@
-# Open WebUI (replaces LobeChat)
+# Open WebUI — native install (no Docker)
 
-LobeChat was removed — its provider model is hard-wired to env vars and it
-silently switches to **client-side fetch** when a browser has a base URL but no
-key, which produced an empty `"error": {}` and "cannot connect" for every
-non-key-bearing browser. Open WebUI proxies server-side, so the browser never
-talks to oMLX at all.
+Docker was removed from this machine. Docker Desktop ran a Linux VM that held
+several GB of RAM permanently, which on a **16 GB Mac serving a 34 GB MoE model
+with SSD offload** is directly taken from the model's memory budget. It also
+owned a 228 GB sparse disk image.
+
+| | Docker | Native |
+|---|---|---|
+| Disk | `Docker.raw` (228 GB apparent, 6.1 GB on disk) + 2.2 GB app | 2.0 GB venv |
+| RAM | Docker Desktop VM resident | just the Python process (~415 MB) |
+| Startup | container → VM → app | launchd → app |
+| Free disk after | **11 GiB** | **27 GiB** |
 
 ## Install
 
 ```bash
-docker volume create openwebui-data
-
-docker run -d --name open-webui \
-  --restart unless-stopped \
-  -p 3000:8080 \
-  -v openwebui-data:/app/backend/data \
-  -e OPENAI_API_BASE_URL=http://192.168.1.99:8000/v1 \
-  -e OPENAI_API_BASE_URLS=http://192.168.1.99:8000/v1 \
-  -e OPENAI_API_KEY=sk-omlx-… \
-  -e ENABLE_OLLAMA_API=false \
-  -e DEFAULT_MODELS=Qwen4-35B-A3B-oQ4e-mtp \
-  -e WEBUI_NAME="Local oMLX" \
-  ghcr.io/open-webui/open-webui:main
+mkdir -p ~/.open-webui
+cd ~/.open-webui
+~/.local/bin/uv venv --python /opt/homebrew/bin/python3.11 venv
+~/.local/bin/uv pip install --python ~/.open-webui/venv/bin/python open-webui
 ```
 
-UI: <http://localhost:3000> — also `http://192.168.1.99:3000` from any machine.
-Open WebUI listens on **8080** inside the container; only the mapping differs.
+Python **3.11** on purpose — the system `python3` is 3.15, too new for several
+dependencies.
 
-`ENABLE_OLLAMA_API=false` matters: with it on, Open WebUI polls a dead Ollama at
-`host.docker.internal:11434` and shows connection errors in the model list.
+`uv` is required in practice: plain `pip` resolves this dependency set slowly and
+often ends up wanting to compile wheels.
+
+## Start
+
+```bash
+set -a; . ~/.open-webui/env.sh; set +a
+~/.open-webui/venv/bin/open-webui serve --host 0.0.0.0 --port 3000
+```
+
+Supervised by launchd: `~/Library/LaunchAgents/ai.openwebui.plist`
+(`RunAtLoad` + `KeepAlive`).
+
+```bash
+launchctl load   ~/Library/LaunchAgents/ai.openwebui.plist
+launchctl unload ~/Library/LaunchAgents/ai.openwebui.plist
+launchctl kickstart -k gui/$(id -u)/ai.openwebui
+```
+
+### Two things launchd needs that the shell does not
+
+1. **`WEBUI_SECRET_KEY`** — without it Open WebUI writes `/.webui_secret_key`
+   relative to the cwd, and launchd's cwd is `/`:
+
+   ```
+   OSError: [Errno 30] Read-only file system: '/.webui_secret_key'
+   ```
+
+   Fix: set `WEBUI_SECRET_KEY` (and `WorkingDirectory`) in the plist. A fixed
+   key also keeps sessions valid across restarts.
+
+2. **`DATA_DIR`** — defaults relative, so set it explicitly to
+   `~/.open-webui/data`. That directory *is* the database (`webui.db`), uploads,
+   and vector store. Back it up; deleting it resets the instance.
+
+## Configuration
+
+`~/.open-webui/env.sh` (mirrored in the plist, since launchd does not read it):
+
+```bash
+export DATA_DIR="$HOME/.open-webui/data"
+export OPENAI_API_BASE_URL="http://192.168.1.99:8000/v1"
+export OPENAI_API_BASE_URLS="http://192.168.1.99:8000/v1"
+export OPENAI_API_KEY="sk-omlx-…"
+export ENABLE_OLLAMA_API="false"
+export DEFAULT_MODELS="Qwen4-35B-A3B-oQ4e-mtp"
+export WEBUI_NAME="Local oMLX"
+export AIOHTTP_CLIENT_TIMEOUT="900"   # MoE offload is slow; default times out
+```
+
+`ENABLE_OLLAMA_API=false` matters — otherwise it polls a dead `:11434` and shows
+connection errors.
+
+`AIOHTTP_CLIENT_TIMEOUT=900` matters more: at ~7 tok/s with reasoning tokens, the
+default timeout kills long answers.
 
 ## First run
 
-Open WebUI requires an account (v0.14.0). The **first** signup becomes admin.
-This was already done during installation:
+Login: **admin@example.com / omlx-local-2026** — change it in Settings → Account.
 
-```
-email:    admin@example.com
-password: omlx-local-2026
-```
-
-Change it under Settings → Account, or reset by removing the volume:
+No auth at all (shared, everyone sees all chats):
 
 ```bash
-docker rm -f open-webui && docker volume rm openwebui-data
+-e WEBUI_AUTH=false   # → in env.sh: export WEBUI_AUTH="false"
 ```
 
-For a no-login LAN setup (single shared user, everyone sees all chats):
+## Verified
 
 ```bash
--e WEBUI_AUTH=false
-```
+curl -s -o /dev/null -w '%{http_code}\n' -L http://localhost:3000/     # 200
 
-## Verified end to end
-
-```bash
-TOK=$(curl -s -X POST http://localhost:3000/api/v1/auths/signup \
+TOK=$(curl -s -X POST http://localhost:3000/api/v1/auths/signin \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Admin","email":"admin@example.com","password":"omlx-local-2026"}' \
+  -d '{"email":"admin@example.com","password":"omlx-local-2026"}' \
   | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 
 curl -s -H "Authorization: Bearer $TOK" http://localhost:3000/api/models
-# [{"id":"Qwen4-35B-A3B-oQ4e-mtp","owned_by":"openai"}]
+# [("Qwen4-35B-A3B-oQ4e-mtp", "openai")]
 
 curl -s -X POST http://localhost:3000/api/chat/completions \
   -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' \
-  -d '{"model":"Qwen4-35B-A3B-oQ4e-mtp","messages":[{"role":"user","content":"Reply exactly: WEBUI OK"}],"stream":false}'
-# -> "WEBUI OK"
+  -d '{"model":"Qwen4-35B-A3B-oQ4e-mtp","messages":[{"role":"user","content":"Reply exactly: SUPERVISED OK"}],"stream":false}'
+# -> "SUPERVISED OK"
 ```
 
-Container → oMLX reachability (independent of the browser):
+Open WebUI stays a **server-side proxy**: the browser only ever talks to `:3000`,
+so CORS, mixed content and stale localStorage can never break the model path —
+the failure mode that made LobeChat unusable.
+
+## Docker removal (what was deleted)
 
 ```bash
-docker exec open-webui python3 -c "import urllib.request;print(urllib.request.urlopen('http://192.168.1.99:8000/v1/models').status)"
-# 200
+osascript -e 'quit app "Docker"'
+rm -rf /Applications/Docker.app
+rm -rf ~/Library/Containers/com.docker.docker          # 6.1 GB, incl. Docker.raw
+rm -rf ~/Library/Group\ Containers/group.com.docker
+rm -rf ~/Library/Application\ Support/Docker\ Desktop
+rm -rf ~/.docker
+rm -f /usr/local/bin/docker*
 ```
 
-## Why this cannot repeat the LobeChat failure
+Chat data from the container was copied out first to
+`~/backups/openwebui-docker-data` (1.1 GB) — the account and settings there are
+not reused by the native install, which starts with its own `DATA_DIR`.
 
-| | LobeChat | Open WebUI |
-|---|---|---|
-| Who calls oMLX | the **browser**, if a base URL is set | always the **container** |
-| Key handling | per-browser localStorage / env | env only |
-| Failure mode | `"error": {}` (opaque fetch failure) | normal HTTP error surfaced in UI |
+Verify: `which docker` → nothing.
 
-Because the browser never contacts oMLX, CORS, mixed content, private-network
-access and localStorage staleness cannot break it.
+## Notes
 
-## LobeChat cleanup
-
-Removed: containers `lobe-chat`, `lobe-chat-old`, image `lobehub/lobe-chat:latest`
-(reclaimed ~781 MB). `~/.pi/agent/models.json` was never LobeChat-dependent.
-Open WebUI uses a **named volume**, so chats survive `docker rm` — unlike the
-LobeChat container, which had no volumes at all.
-
-## Changing the endpoint
-
-Settings → Admin → Settings → Connections → OpenAI API: set the base URL there
-instead of via env (the UI value wins), then refresh the model list with the
-circular arrow next to the model dropdown.
+- RAG uses a bundled `sentence-transformers/all-MiniLM-L6-v2` (~90 MB, downloaded
+  at first start), not oMLX — the chat model has no embeddings endpoint. Local
+  document search therefore still works with Docker gone.
+- First start takes ~2 minutes while that model downloads; the port is not bound
+  until it finishes.
+- No `pip`/`uv` in the runtime path after install; delete `~/.open-webui/venv`
+  and reinstall to upgrade, keeping `DATA_DIR`.

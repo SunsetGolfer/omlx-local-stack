@@ -14,7 +14,8 @@ Model      Qwen4-35B-A3B-oQ4e-mtp   (35B total / 3B active MoE, VLM)
 On-disk    34.44 GB (7 × safetensors)
 Loaded     ≈ 6.8 GB resident  (MoE expert SSD offload)
 Speed      ~7 tok/s generation, ~4.3 tok/s prefill
-Ports      relay :8000 (keyless) -> oMLX 127.0.0.1:8001 · FreeLLMAPI :31415
+Ports      relay :8000 (keyless) -> oMLX 127.0.0.1:8001 · WebUI :3000 · FreeLLMAPI :31415
+Runtime    launchd agents ai.omlx.server, ai.omlx.relay, ai.openwebui (no Docker)
 ```
 
 ---
@@ -46,7 +47,7 @@ Ports      relay :8000 (keyless) -> oMLX 127.0.0.1:8001 · FreeLLMAPI :31415
 |---|---|
 | pi / OpenAI SDK | `baseUrl: http://127.0.0.1:8000/v1` |
 | **paperless-ngx** | [docs/PAPERLESS.md](docs/PAPERLESS.md) — needs `openai-like` backend + tool calling |
-| **Open WebUI** | [docs/OPENWEBUI.md](docs/OPENWEBUI.md) — docker, `OPENAI_API_BASE_URL`, port 3000 |
+| **Open WebUI** | [docs/OPENWEBUI.md](docs/OPENWEBUI.md) — **native** (no Docker), port 3000 |
 | FreeLLMAPI | separate service on `:31415`, same schema |
 
 Verified against this instance: `tool_choice: "required"` and strict
