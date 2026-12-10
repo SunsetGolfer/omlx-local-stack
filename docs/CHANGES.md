@@ -87,3 +87,62 @@ the previous state: set `trust_remote_code: false`,
 `~/.omlx/settings.json` has `server.auto_start_on_launch: true`, so launching
 `/Applications/oMLX.app` restores the server with these settings. `model_settings.json`
 is read at engine-pool construction, so flags apply on the next server start.
+
+---
+
+# Later changes (same day, after initial setup)
+
+## LobeChat — removed
+
+- containers `lobe-chat`, `lobe-chat-old`
+- image `lobehub/lobe-chat:latest` (781 MB)
+- reason: switches to browser-side fetch when the browser holds a base URL but no
+  key → `401` → opaque `"error": {}` in the UI. Not fixable server-side.
+
+## Docker Desktop — removed
+
+```bash
+osascript -e 'quit app "Docker"'
+rm -rf /Applications/Docker.app                                   # 2.2 GB
+rm -rf ~/Library/Containers/com.docker.docker                     # 6.1 GB
+rm -rf ~/Library/Group\ Containers/group.com.docker
+rm -rf ~/Library/Application\ Support/Docker\ Desktop
+rm -rf ~/.docker
+rm -f /usr/local/bin/docker*
+```
+
+Disk **11 GiB → 25 GiB free**. Its VM's RAM is back for the model.
+Container chat data preserved at `~/backups/openwebui-docker-data` (1.1 GB).
+
+## New files
+
+| Path | What |
+|---|---|
+| `~/.omlx/bin/omlx-relay.py` | keyless relay, injects `Authorization` upstream |
+| `~/Library/LaunchAgents/ai.omlx.server.plist` | oMLX on `127.0.0.1:8001`, `KeepAlive` |
+| `~/Library/LaunchAgents/ai.omlx.relay.plist` | relay on `0.0.0.0:8000`, `KeepAlive` |
+| `~/Library/LaunchAgents/ai.openwebui.plist` | Open WebUI on `0.0.0.0:3000`, `KeepAlive` |
+| `~/.open-webui/venv` | 2.0 GB, Python 3.11 via `uv` |
+| `~/.open-webui/data` | `webui.db`, uploads, vector store — **the instance** |
+| `~/.open-webui/env.sh` | env used for manual starts |
+
+## Changed again
+
+| File | Before | After |
+|---|---|---|
+| `~/.omlx/settings.json` `server.host` | `0.0.0.0` | `127.0.0.1` |
+| `~/.omlx/settings.json` `server.port` | `8000` | `8001` |
+| `~/.omlx/settings.json` `auth.skip_api_key_verification` | `false` | `true` |
+| `~/.hermes/config.yaml` | `localhost:11434` + `api_key: ollama` | `127.0.0.1:8000/v1` + oMLX key |
+| `FreeLLMAPI/config.json` | `{port}` | `{port, lanAccess: true}` |
+
+Backups: `~/.hermes/config.yaml.bak-20261210-225809`.
+
+## Final port map
+
+```
+0.0.0.0:8000    relay (keyless)  → 127.0.0.1:8001
+127.0.0.1:8001  oMLX (keyless, loopback only)   admin UI at /admin
+0.0.0.0:3000    Open WebUI
+0.0.0.0:31415   FreeLLMAPI (bearer key)
+```
