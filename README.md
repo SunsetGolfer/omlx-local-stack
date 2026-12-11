@@ -48,6 +48,7 @@ visible content (`finish_reason: "length"`, all budget spent on
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | port map, data flow, relay design, LAN access, reboot behaviour |
 | [docs/OPENWEBUI.md](docs/OPENWEBUI.md) | native install (uv + py3.11), launchd gotchas |
 | [docs/PAPERLESS.md](docs/PAPERLESS.md) | paperless-ngx AI features (tool calling is mandatory) |
+| [docs/HOMEASSISTANT.md](docs/HOMEASSISTANT.md) | Home Assistant from another machine — LiteLLM integration, tool-call loop |
 | [docs/CHANGES.md](docs/CHANGES.md) | exact before/after of every file touched |
 | [docs/LOBECHAT.md](docs/LOBECHAT.md) | *(historical)* why LobeChat was removed |
 
