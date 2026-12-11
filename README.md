@@ -13,7 +13,7 @@ oMLX       0.8.5 (build 261204110725-macos26-27)
 Model      Qwen4-35B-A3B-oQ4e-mtp   (35B total / 3B active MoE, VLM)
 On-disk    34.44 GB  →  loaded at ≈6.8 GB via MoE expert SSD offload
 Speed      ~7 tok/s generation · ~4.4 tok/s prefill
-Runtime    launchd only. No Docker, no Ollama.
+Runtime    launchd only. No Docker, no Ollama. Survives reboot (auto-login on).
 ```
 
 ## Services
@@ -45,7 +45,7 @@ visible content (`finish_reason: "length"`, all budget spent on
 | [docs/SETUP.md](docs/SETUP.md) | step-by-step setup with real command output |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | every error encountered, verbatim, with the actual cause |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | measured tok/s, memory accounting, tuning levers |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | port map, data flow, relay design, LAN access |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | port map, data flow, relay design, LAN access, reboot behaviour |
 | [docs/OPENWEBUI.md](docs/OPENWEBUI.md) | native install (uv + py3.11), launchd gotchas |
 | [docs/PAPERLESS.md](docs/PAPERLESS.md) | paperless-ngx AI features (tool calling is mandatory) |
 | [docs/CHANGES.md](docs/CHANGES.md) | exact before/after of every file touched |

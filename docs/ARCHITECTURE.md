@@ -239,3 +239,66 @@ launchctl kickstart -k gui/$UID/ai.omlx.server
 launchctl kickstart -k gui/$UID/ai.omlx.relay
 ./scripts/omlx-down.sh                          # unloads both, verifies ports free
 ```
+
+## Reboot behaviour (verified 2026-12-11)
+
+Everything is `launchd` user agents, so it starts at **login**, not at boot.
+Auto-login is enabled for `weichelt`, so in practice a reboot restores the stack
+without anyone touching it.
+
+| Component | Supervisor | Survives reboot |
+|---|---|---|
+| oMLX (`127.0.0.1:8001`) | `ai.omlx.server` — `RunAtLoad` + `KeepAlive` | yes |
+| relay (`0.0.0.0:8000`) | `ai.omlx.relay` — `RunAtLoad` + `KeepAlive` | yes |
+| Open WebUI (`0.0.0.0:3000`) | `ai.openwebui` — `RunAtLoad` + `KeepAlive` | yes |
+| Hermes gateway | `ai.hermes.gateway` | yes |
+| FreeLLMAPI (`0.0.0.0:31415`) | **login item** (was missing, added) | yes, since 2026-12-11 |
+
+### Gap found and fixed: FreeLLMAPI was not a login item
+
+Its "Start at login" was off, so after a real reboot `:31415` would have been
+dead — the one service not covered by launchd. Fixed with:
+
+```bash
+osascript -e 'tell application "System Events" to make login item at end \
+  with properties {path:"/Applications/FreeLLMAPI.app", hidden:true}'
+```
+
+Verify: `osascript -e 'tell application "System Events" to get the name of every login item'`
+→ `Forel, FreeLLMAPI, RustDesk`
+
+### Cold-start test
+
+Rather than trust the plists, all three agents were unloaded, ports confirmed
+free, then loaded again:
+
+```
+unloaded ai.omlx.relay ai.omlx.server ai.openwebui
+ports 8000/8001/3000 -> free
+loaded all three -> listening after 15s
+first inference -> model loaded in 3.53s, 'READY', 6.8 tok/s
+Open WebUI  -> UI 200, login ok, model listed, chat 'POSTBOOT OK'
+FreeLLMAPI  -> 200 with key, chat routed
+```
+
+oMLX loads the model lazily on the first request, so the very first call after a
+reboot costs ~3.5 s on top of normal latency.
+
+### After-reboot checklist
+
+```bash
+launchctl list | grep -E "omlx|openwebui|hermes"   # 4 labels, non-zero PID
+for p in 8000 8001 3000 31415; do lsof -i :$p -sTCP:LISTEN >/dev/null && echo "$p ok"; done
+curl -s http://127.0.0.1:8000/v1/models            # keyless, via relay
+./scripts/omlx-verify.sh                           # end-to-end smoke test
+```
+
+### Two caveats
+
+1. **IPv4 only.** The relay, Open WebUI and FreeLLMAPI all bind `0.0.0.0`
+   (IPv4). A client that resolves the hostname to IPv6 and does not fall back
+   will fail. This machine's `m4.fritz.box` resolves to IPv4 only, but an mDNS
+   lookup can take a few seconds — a first request may time out while the name
+   resolves. Use the IP if that bites.
+2. **Login, not boot.** If auto-login is ever disabled, the agents start when the
+   user logs in, not when the machine powers on.
